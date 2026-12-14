@@ -1,0 +1,613 @@
+
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ICE HOCKEY PRO</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#06111e;color:white;
+ font-family:Tahoma,Arial;overflow-x:hidden;
+ text-align:center
+}
+header{
+ padding:16px;background:linear-gradient(120deg,#071d32,#123d60);
+ border-bottom:2px solid #21baff
+}
+header h1{margin:0;color:#50d5ff;font-size:28px;letter-spacing:2px}
+header p{font-size:12px;color:#b9d8ed}
+button{
+ border:1px solid #287ba7;border-radius:12px;
+ padding:12px 17px;background:#102e48;color:white;
+ font-weight:bold;font-size:14px;cursor:pointer;
+ touch-action:manipulation
+}
+button:active{background:#087eb5}
+button.primary{background:#078dcc;color:white}
+.screen{padding:12px}
+#menu{max-width:650px;margin:auto}
+.panel{
+ background:#10263b;border:1px solid #1d5276;
+ border-radius:18px;padding:17px;margin:12px auto
+}
+#game{display:none}
+.hud{
+ display:flex;justify-content:center;align-items:center;
+ gap:12px;flex-wrap:wrap;margin:10px auto
+}
+.hud div{
+ background:#102b42;padding:10px 17px;border-radius:12px;
+ border:1px solid #205477
+}
+.hud b{color:#55d9ff;font-size:20px}
+#rink{
+ width:min(96vw,800px);aspect-ratio:1.55;
+ max-height:530px;margin:auto;position:relative
+}
+canvas{
+ width:100%;height:100%;display:block;
+ border:5px solid #cceeff;border-radius:18px;
+ box-shadow:0 0 25px #008bc855;
+ touch-action:none
+}
+.controls{
+ display:grid;grid-template-columns:repeat(3,64px);
+ gap:8px;justify-content:center;margin:15px auto
+}
+.controls button{height:58px;font-size:23px;padding:5px}
+.actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap}
+select{
+ background:#0b304c;color:white;border:1px solid #3997c4;
+ padding:12px;border-radius:10px;font-size:15px
+}
+#message{color:#62dfff;min-height:25px;margin:12px}
+.small{color:#9cb8cc;font-size:12px;line-height:2}
+</style>
+</head>
+<body>
+
+<header>
+<h1>🏒 ICE HOCKEY PRO</h1>
+<p>ULTIMATE ICE HOCKEY CHAMPIONSHIP</p>
+</header>
+
+<div id="menu" class="screen">
+ <div class="panel">
+  <h2>🏆 لیگ قهرمانان هاکی</h2>
+  <p>به دنیای مسابقات حرفه‌ای خوش آمدی!</p>
+  <p class="small">تیم خود را انتخاب کن و وارد مسابقات شو.</p>
+ </div>
+ <div class="panel">
+  <h3>انتخاب تیم</h3>
+  <select id="team">
+   <option value="blue">🔵 ICE WOLVES</option>
+   <option value="gold">🟡 GOLDEN EAGLES</option>
+   <option value="red">🔴 FIRE DRAGONS</option>
+  </select>
+  <h3>سطح دشواری</h3>
+  <select id="difficulty">
+   <option value="easy">آسان</option>
+   <option value="normal" selected>متوسط</option>
+   <option value="hard">حرفه‌ای</option>
+  </select>
+  <h3>مدت مسابقه</h3>
+  <select id="duration">
+   <option value="60">۱ دقیقه</option>
+   <option value="120" selected>۲ دقیقه</option>
+   <option value="180">۳ دقیقه</option>
+  </select>
+  <br><br>
+  <button class="primary" onclick="startGame()">شروع مسابقه 🏒</button>
+ </div>
+ <div class="panel small">
+  حرکت: دکمه‌های جهت‌دار یا WASD<br>
+  شوت: دکمه شوت یا Space<br>
+  سرعت: دکمه سرعت یا Shift
+ </div>
+</div>
+
+<div id="game" class="screen">
+ <div class="hud">
+  <div>🔵 <b id="myScore">0</b></div>
+  <div>⏱ <b id="clock">02:00</b></div>
+  <div>🔴 <b id="opScore">0</b></div>
+ </div>
+ <div id="rink">
+  <canvas id="canvas" width="1000" height="640"></canvas>
+ </div>
+ <div id="message">مسابقه شروع شد!</div>
+ <div class="controls">
+  <div></div><button id="up">⬆️</button><div></div>
+  <button id="left">⬅️</button>
+  <button id="shoot" style="background:#078dcc">🏒</button>
+  <button id="right">➡️</button>
+  <div></div><button id="down">⬇️</button><div></div>
+ </div>
+ <div class="actions">
+  <button id="speed">⚡ سرعت</button>
+  <button onclick="pauseGame()">⏸ توقف</button>
+  <button onclick="backMenu()">🏠 منو</button>
+ </div>
+</div>
+
+<div id="result" style="display:none" class="screen">
+ <div class="panel">
+  <h1 id="resultTitle">🏆 پایان مسابقه</h1>
+  <h2 id="finalScore"></h2>
+  <button class="primary" onclick="startGame()">مسابقه مجدد</button>
+  <button onclick="backMenu()">بازگشت به منو</button>
+ </div>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+const W=1000,H=640;
+const input={};
+let player,opponents,goalie,enemyGoalie,puck;
+let score=0,opScore=0,time=120;
+let running=false,paused=false,raf=0,last=0;
+let teamColor="#168dff";
+let difficulty=1;
+let speedHeld=false;
+let shotCooldown=0;
+let particles=[];
+let countdown=0;
+let gameState="menu";
+let goalFlash=0;
+
+const rink={left:35,right:965,top:30,bottom:610};
+
+function playerObj(x,y,team){
+ return {x,y,vx:0,vy:0,team,angle:0,
+ radius:19,stun:0};
+}
+
+function resetPositions(){
+ player=playerObj(500,470,0);
+ opponents=[
+ playerObj(350,180,1),
+ playerObj(650,180,1),
+ playerObj(500,260,1)
+ ];
+ goalie=playerObj(500,75,0);
+ enemyGoalie=playerObj(500,565,1);
+ puck={x:500,y:320,vx:0,vy:0,r:11};
+ particles=[];
+}
+
+function drawRink(){
+ let g=ctx.createLinearGradient(0,0,1000,640);
+ g.addColorStop(0,"#e8faff");
+ g.addColorStop(.5,"#c9eefa");
+ g.addColorStop(1,"#e7f8ff");
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,W,H);
+
+ ctx.strokeStyle="#fff";ctx.lineWidth=7;
+ ctx.strokeRect(35,30,930,580);
+
+ // خطوط زمین
+ ctx.lineWidth=5;
+ ctx.strokeStyle="#e94e60";
+ ctx.beginPath();ctx.moveTo(500,30);ctx.lineTo(500,610);ctx.stroke();
+
+ ctx.strokeStyle="#2488dc";
+ ctx.beginPath();ctx.moveTo(280,30);ctx.lineTo(280,610);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(720,30);ctx.lineTo(720,610);ctx.stroke();
+
+ // دایره وسط
+ ctx.strokeStyle="#e94e60";ctx.lineWidth=4;
+ ctx.beginPath();ctx.arc(500,320,85,0,Math.PI*2);ctx.stroke();
+ ctx.beginPath();ctx.arc(500,320,9,0,Math.PI*2);ctx.fillStyle="#e94e60";ctx.fill();
+
+ // نقاط شروع
+ for(let x of [180,820]){
+  for(let y of [180,460]){
+   ctx.beginPath();ctx.arc(x,y,6,0,Math.PI*2);
+   ctx.fillStyle="#e94e60";ctx.fill();
+  }
+ }
+
+ // محوطه دروازه
+ ctx.strokeStyle="#e94e60";ctx.lineWidth=4;
+ ctx.beginPath();ctx.arc(500,70,100,0,Math.PI);ctx.stroke();
+ ctx.beginPath();ctx.arc(500,570,100,Math.PI,0);ctx.stroke();
+
+ drawGoal(500,30);
+ drawGoal(500,610);
+}
+
+function drawGoal(x,y){
+ ctx.save();
+ ctx.strokeStyle="#ec4b58";ctx.lineWidth=8;
+ ctx.strokeRect(x-80,y-7,160,20);
+ ctx.strokeStyle="#ffffff";ctx.lineWidth=2;
+ for(let i=0;i<=8;i++){
+  ctx.beginPath();
+  ctx.moveTo(x-80+i*20,y-5);
+  ctx.lineTo(x-80+i*20,y+13);ctx.stroke();
+ }
+ ctx.restore();
+}
+
+function drawPlayer(a){
+ ctx.save();
+ ctx.translate(a.x,a.y);
+ ctx.rotate(a.angle);
+ // سایه
+ ctx.fillStyle="#31546a55";
+ ctx.beginPath();ctx.ellipse(4,8,21,15,0,0,Math.PI*2);ctx.fill();
+
+ // چوب هاکی
+ ctx.strokeStyle="#493b30";ctx.lineWidth=7;
+ ctx.beginPath();ctx.moveTo(7,4);ctx.lineTo(31,35);
+ ctx.lineTo(43,33);ctx.stroke();
+
+ // اسکیت
+ ctx.strokeStyle="#243b4c";ctx.lineWidth=5;
+ ctx.beginPath();ctx.moveTo(-10,12);ctx.lineTo(-16,25);
+ ctx.moveTo(9,12);ctx.lineTo(14,25);ctx.stroke();
+
+ // بدن
+ ctx.fillStyle=a.team===0?teamColor:"#ed354b";
+ ctx.beginPath();ctx.arc(0,0,19,0,Math.PI*2);ctx.fill();
+ ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();
+
+ // شماره
+ ctx.fillStyle="white";ctx.font="bold 13px Arial";
+ ctx.textAlign="center";ctx.textBaseline="middle";
+ ctx.fillText(a.team===0?"9":"7",0,1);
+
+ // کلاه
+ ctx.fillStyle=a.team===0?"#07519d":"#a8172d";
+ ctx.beginPath();ctx.arc(0,-8,14,Math.PI,Math.PI*2);ctx.fill();
+ ctx.restore();
+}
+
+function drawPuck(){
+ ctx.save();
+ ctx.shadowColor="#172532";ctx.shadowBlur=9;
+ ctx.fillStyle="#18232d";
+ ctx.beginPath();ctx.ellipse(puck.x,puck.y+5,14,8,0,0,Math.PI*2);ctx.fill();
+ ctx.shadowBlur=0;
+ ctx.fillStyle="#303b45";
+ ctx.beginPath();ctx.arc(puck.x,puck.y,11,0,Math.PI*2);ctx.fill();
+ ctx.restore();
+}
+
+function drawParticles(){
+ for(const p of particles){
+  ctx.globalAlpha=Math.max(0,p.life/35);
+  ctx.fillStyle=p.color;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+}
+
+function burst(x,y,color){
+ for(let i=0;i<24;i++){
+  let a=Math.random()*Math.PI*2;
+  let s=2+Math.random()*7;
+  particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,
+   life:35,size:2+Math.random()*5,color});
+ }
+}
+
+function updateParticles(dt){
+ particles.forEach(p=>{
+  p.x+=p.vx*dt;p.y+=p.vy*dt;
+  p.vx*=.97;p.vy*=.97;p.life-=dt;
+ });
+ particles=particles.filter(p=>p.life>0);
+}
+
+function movePlayer(dt){
+ let dx=0,dy=0;
+ if(input.up)dy--;
+ if(input.down)dy++;
+ if(input.left)dx--;
+ if(input.right)dx++;
+ let length=Math.hypot(dx,dy);
+ if(length>0){
+  dx/=length;dy/=length;
+  let v=speedHeld?6.5:4.2;
+  player.vx+=dx*v*.18*dt;
+  player.vy+=dy*v*.18*dt;
+  player.angle=Math.atan2(dy,dx);
+ }
+ player.vx*=Math.pow(.83,dt);
+ player.vy*=Math.pow(.83,dt);
+ player.x+=player.vx*dt;
+ player.y+=player.vy*dt;
+ player.x=clamp(player.x,55,945);
+ player.y=clamp(player.y,340,585);
+}
+
+function moveAI(dt){
+ const level=difficulty;
+ opponents.forEach((a,i)=>{
+  let targetX=puck.x;
+  let targetY=puck.y+30;
+  if(i===0)targetX+=-85;
+  if(i===1)targetX+=85;
+  if(i===2){targetX=500;targetY=220;}
+  if(puck.y<210&&i!==2){
+   targetY=160;
+   targetX=500+(i===0?-120:120);
+  }
+  let dx=targetX-a.x,dy=targetY-a.y;
+  let d=Math.hypot(dx,dy)||1;
+  let v=(1.6+level*.9)*dt;
+  a.x+=clamp(dx,-v,v);
+  a.y+=clamp(dy,-v,v);
+  a.angle=Math.atan2(dy,dx);
+ });
+ // حرکت دروازه بان
+ goalie.x+=clamp(puck.x-goalie.x,-2.5*dt,2.5*dt);
+ goalie.x=clamp(goalie.x,430,570);
+ enemyGoalie.x+=clamp(puck.x-enemyGoalie.x,-3*dt,3*dt);
+ enemyGoalie.x=clamp(enemyGoalie.x,430,570);
+
+ // هوش مصنوعی شوت
+ if(puck.y>100&&puck.y<500&&puck.y<player.y-20){
+  if(Math.hypot(puck.x-opponents[0].x,puck.y-opponents[0].y)<42||
+     Math.hypot(puck.x-opponents[1].x,puck.y-opponents[1].y)<42){
+   if(Math.random()<.018*level*dt){
+    puck.vx=(500-puck.x)*.012;
+    puck.vy=4.5+level;
+   }
+  }
+ }
+}
+
+function collide(a,b,force=1){
+ let dx=b.x-a.x,dy=b.y-a.y;
+ let d=Math.hypot(dx,dy);
+ let min=a.radius+b.r;
+ if(d<min&&d>0){
+  let nx=dx/d,ny=dy/d;
+  let overlap=min-d;
+  b.x+=nx*overlap;
+  b.y+=ny*overlap;
+  b.vx+=nx*force;
+  b.vy+=ny*force;
+  return true;
+ }
+ return false;
+}
+
+function physics(dt){
+ puck.x+=puck.vx*dt;
+ puck.y+=puck.vy*dt;
+ puck.vx*=Math.pow(.992,dt);
+ puck.vy*=Math.pow(.992,dt);
+
+ if(puck.x<50||puck.x>950){
+  puck.x=clamp(puck.x,50,950);puck.vx*=-.75;
+ }
+ if(puck.y<45&&Math.abs(puck.x-500)>80){
+  puck.y=45;puck.vy=Math.abs(puck.vy)*.7;
+ }
+ if(puck.y>595&&Math.abs(puck.x-500)>80){
+  puck.y=595;puck.vy=-Math.abs(puck.vy)*.7;
+ }
+
+ collide(player,puck,2.5);
+ opponents.forEach(a=>collide(a,puck,2.1));
+ collide(goalie,puck,2.8);
+ collide(enemyGoalie,puck,2.8);
+
+ // دروازه بان ها جلوی گل را می گیرند
+ if(puck.y<75&&puck.x>415&&puck.x<585){
+  if(puck.y<45){
+   if(Math.abs(puck.x-500)<80)goal(0);
+  }else if(puck.y<85){
+   puck.vy=Math.abs(puck.vy)*.8;
+   puck.vx+=(puck.x-500)*.08;
+  }
+ }
+ if(puck.y>565&&puck.x>415&&puck.x<585){
+  if(puck.y>600){
+   if(Math.abs(puck.x-500)<80)goal(1);
+  }else{
+   puck.vy=-Math.abs(puck.vy)*.8;
+   puck.vx+=(puck.x-500)*.08;
+  }
+ }
+}
+
+function shoot(){
+ if(!running||paused||shotCooldown>0)return;
+ let dx=puck.x-player.x,dy=puck.y-player.y;
+ let d=Math.hypot(dx,dy);
+ if(d<90){
+  let aimX=500-puck.x;
+  let aimY=-puck.y;
+  let len=Math.hypot(aimX,aimY)||1;
+  puck.vx=aimX/len*14+player.vx*.6;
+  puck.vy=aimY/len*14+player.vy*.6;
+  burst(puck.x,puck.y,"#e5faff");
+  shotCooldown=30;
+  say("شوت قدرتمند! 🏒");
+ }
+}
+function goal(side){
+ if(countdown>0)return;
+ countdown=70;
+ if(side===0){
+  score++;
+  say("⚽ گل! آفرین!");
+  burst(500,45,"#32cfff");
+ }else{
+  opScore++;
+  say("حریف گل زد!");
+  burst(500,595,"#ff4055");
+ }
+ updateHUD();
+ puck.vx=0;puck.vy=0;
+ puck.x=500;puck.y=320;
+}
+
+function updateHUD(){
+ document.getElementById("myScore").textContent=score;
+ document.getElementById("opScore").textContent=opScore;
+}
+
+function say(t){document.getElementById("message").textContent=t}
+function clamp(n,a,b){return Math.max(a,Math.min(b,n))}
+
+function render(){
+ drawRink();
+ drawPlayer(goalie);
+ opponents.forEach(drawPlayer);
+ drawPlayer(enemyGoalie);
+ drawPlayer(player);
+ drawPuck();
+ drawParticles();
+ if(goalFlash>0)goalFlash--;
+}
+
+function loop(now){
+ if(!running||paused)return;
+ let dt=Math.min((now-last)/16.67,2);
+ last=now;
+ if(countdown>0){
+  countdown-=dt;
+  updateParticles(dt);
+  render();
+  if(countdown<=0){
+   puck.x=500;puck.y=320;puck.vx=0;puck.vy=0;
+   player.x=500;player.y=470;
+  }
+ }else{
+  movePlayer(dt);
+  moveAI(dt);
+  physics(dt);
+  updateParticles(dt);
+ }
+ shotCooldown=Math.max(0,shotCooldown-dt);
+ render();
+ raf=requestAnimationFrame(loop);
+}
+
+function startGame(){
+ cancelAnimationFrame(raf);
+ clearInterval(window.timerInterval);
+ score=0;opScore=0;
+ time=Number(document.getElementById("duration").value);
+ difficulty={easy:.7,normal:1,hard:1.5}[
+  document.getElementById("difficulty").value];
+ teamColor={
+  blue:"#168dff",gold:"#dca928",red:"#e93c4d"
+ }[document.getElementById("team").value];
+ resetPositions();
+ updateHUD();
+ running=true;paused=false;
+ document.getElementById("menu").style.display="none";
+ document.getElementById("result").style.display="none";
+ document.getElementById("game").style.display="block";
+ updateClock();
+ say("مسابقه آغاز شد! 🏒");
+ last=performance.now();
+ window.timerInterval=setInterval(()=>{
+  if(!running||paused)return;
+  time--;
+  updateClock();
+  if(time<=0)finishGame();
+ },1000);
+ render();
+ raf=requestAnimationFrame(loop);
+}
+
+function updateClock(){
+ let m=Math.floor(time/60),s=time%60;
+ document.getElementById("clock").textContent=
+ String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+}
+
+function pauseGame(){
+ if(!running)return;
+ paused=!paused;
+ if(paused){
+  cancelAnimationFrame(raf);
+  say("مسابقه متوقف شد ⏸");
+ }else{
+  last=performance.now();
+  say("ادامه مسابقه ▶");
+  raf=requestAnimationFrame(loop);
+ }
+}
+
+function finishGame(){
+ running=false;paused=false;
+ cancelAnimationFrame(raf);
+ clearInterval(window.timerInterval);
+ document.getElementById("game").style.display="none";
+ document.getElementById("result").style.display="block";
+ let title=score>opScore?"🏆 قهرمان مسابقات شدی!":
+ score===opScore?"🤝 مسابقه مساوی شد!":"حریف برنده شد!";
+ document.getElementById("resultTitle").textContent=title;
+ document.getElementById("finalScore").textContent=
+ score+"  -  "+opScore;
+}
+
+function backMenu(){
+ running=false;paused=false;
+ cancelAnimationFrame(raf);
+ clearInterval(window.timerInterval);
+ document.getElementById("game").style.display="none";
+ document.getElementById("result").style.display="none";
+ document.getElementById("menu").style.display="block";
+}
+
+function bind(id,key){
+ const el=document.getElementById(id);
+ el.addEventListener("pointerdown",e=>{
+  e.preventDefault();input[key]=true;
+ });
+ ["pointerup","pointercancel","lostpointercapture"].forEach(ev=>{
+  el.addEventListener(ev,()=>input[key]=false);
+ });
+}
+
+bind("up","up");bind("down","down");
+bind("left","left");bind("right","right");
+
+document.getElementById("shoot").addEventListener("pointerdown",e=>{
+ e.preventDefault();shoot();
+});
+document.getElementById("speed").addEventListener("pointerdown",e=>{
+ e.preventDefault();speedHeld=true;
+});
+["pointerup","pointercancel","pointerleave"].forEach(ev=>{
+ document.getElementById("speed").addEventListener(ev,()=>speedHeld=false);
+});
+
+window.addEventListener("keydown",e=>{
+ let k=e.key.toLowerCase();
+ if(["arrowup","arrowdown","arrowleft","arrowright"," "].includes(k))e.preventDefault();
+ if(k==="arrowup"||k==="w")input.up=true;
+ if(k==="arrowdown"||k==="s")input.down=true;
+ if(k==="arrowleft"||k==="a")input.left=true;
+ if(k==="arrowright"||k==="d")input.right=true;
+ if(k===" ")shoot();
+ if(k==="shift")speedHeld=true;
+});
+window.addEventListener("keyup",e=>{
+ let k=e.key.toLowerCase();
+ if(k==="arrowup"||k==="w")input.up=false;
+ if(k==="arrowdown"||k==="s")input.down=false;
+ if(k==="arrowleft"||k==="a")input.left=false;
+ if(k==="arrowright"||k==="d")input.right=false;
+ if(k==="shift")speedHeld=false;
+});
+window.addEventListener("blur",()=>{
+ Object.keys(input).forEach(k=>input[k]=false);
+ speedHeld=false;
+});
+</script>
+</body>
+</html>
